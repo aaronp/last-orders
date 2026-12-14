@@ -37,6 +37,6 @@ test('record publishes scored', async () => {
 test('the build: module.js leaves nano-core bare, nano.json names it', async () => {
   await $`bun scripts/build.ts`.cwd(root).quiet()
   expect(await Bun.file(join(root, 'dist/module.js')).text()).toMatch(/from"@pritzlaff\/nano-core"/)
-  expect((await Bun.file(join(root, 'dist/nano.json')).json()).modules).toEqual({ lastorders: './module.js' })
+  expect((await Bun.file(join(root, 'dist/nano.json')).json()).modules).toEqual({ 'games.last-orders': './module.js' })
   for (const page of ['index.html', 'miners/index.html', 'veecee/index.html']) expect(await Bun.file(join(root, 'dist', page)).exists()).toBe(true)
 }, 30000)
