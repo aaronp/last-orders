@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Last Orders in Eyam</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&amp;family=VT323&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0806;color:#f6ecd5;font-family:'VT323',monospace;font-size:24px}
+header{display:flex;align-items:center;gap:24px;padding:12px 24px;background:#1c140f;border-bottom:4px solid #f2a93b;flex-wrap:wrap}
+header h1{margin:0;flex:1;font:400 16px/24px 'Press Start 2P',monospace;color:#f2a93b}
+nav{display:flex;gap:12px;flex-wrap:wrap}
+nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:3px solid #f2a93b;color:#f6ecd5;text-decoration:none;font:400 11px 'Press Start 2P',monospace}
+nav a.primary{background:#f2a93b;color:#1b1410}
+nav a:hover{border-color:#ffd08a}
+nav a:focus-visible{outline:3px solid #ffd08a;outline-offset:3px}
+main{display:flex;flex-direction:column;align-items:center;gap:20px;padding:24px;overflow-x:auto}
+section{width:1120px;max-width:100%}
+h2{margin:0 0 8px;font:400 12px/16px 'Press Start 2P',monospace;color:#f2a93b}
+ol{margin:0;padding-left:28px;color:#e8dcc4}
+.muted{color:#d8cbb0;margin:0}
+code{font-family:inherit;color:#f2a93b}
+</style>
+</head>
+<body>
+<header>
+<h1>LAST ORDERS IN EYAM</h1>
+<nav aria-label="Main">
+<a href="#game">Play</a>
+<a id="nano" class="primary" target="_blank" rel="noopener">Install in nano</a>
+<a id="manifest">nano.json</a>
+</nav>
+</header>
+<main>
+<last-orders-game id="game"></last-orders-game>
+<section aria-live="polite">
+<h2>LAST ORDERS</h2>
+<p id="none" class="muted">No games yet tonight. Finished games turn up here, from the game's <code>gameover</code> event.</p>
+<ol id="games"></ol>
+</section>
+</main>
+<script type="module" src="../src/last-orders-game.js"></script>
+<script type="module">
+// nano imports the app from our nano.json, served beside this page.
+const manifest = new URL('nano.json', location.href).href;
+document.getElementById('manifest').href = manifest;
+document.getElementById('nano').href = 'https://aaronp.github.io/nano/?src=' + encodeURIComponent(manifest);
+
+const PUBS = { miners: 'The Miners Arms', veecee: 'The Veecee' };
+document.getElementById('game').addEventListener('gameover', (e) => {
+  const { pub, score, round, best } = e.detail;
+  const li = document.createElement('li');
+  li.textContent = `${PUBS[pub]}: ${score} points, round ${round}${score === best && score > 0 ? ' · new best' : ''}`;
+  document.getElementById('games').prepend(li);
+  document.getElementById('none').hidden = true;
+});
+</script>
+</body>
+</html>

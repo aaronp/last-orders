@@ -1,0 +1,206 @@
+// <last-orders-game>: the whole game as one custom element, no dependencies. The rules are in game-core.js.
+// Attributes: seed (integer, default 1630), speed (0.6–1.6, default 1).
+// Events (bubbling, composed): `score` each time the score changes and `gameover` when the last life goes,
+// both with detail { pub, score, round }; `gameover` adds `best`.
+import { createGame, step, gameView, cardView, KEYMAP } from './game-core.js';
+
+const FONTS = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap';
+const CSS = `:host{display:inline-block;width:1120px;height:720px}
+.px{font-family:'Press Start 2P',monospace}
+.vt{font-family:'VT323',monospace}
+.abs{position:absolute}
+.root{width:1120px;height:720px;position:relative;overflow:hidden;background:#140e0a;color:#f6ecd5}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #ffd08a;outline-offset:3px}
+.spr{position:absolute;width:48px;height:64px;filter:drop-shadow(2px 0 0 #140e0a) drop-shadow(-2px 0 0 #140e0a) drop-shadow(0 2px 0 #140e0a) drop-shadow(0 -2px 0 #140e0a)}
+.spr svg{position:absolute;left:0;top:0;width:48px;height:64px}
+.mug{position:absolute;width:18px;height:24px;z-index:4;filter:drop-shadow(1px 0 0 #140e0a) drop-shadow(-1px 0 0 #140e0a) drop-shadow(0 1px 0 #140e0a)}
+.wall-miners{background-color:#3d3128;background-image:linear-gradient(rgba(0,0,0,0) 29px,rgba(0,0,0,.3) 29px),linear-gradient(90deg,rgba(0,0,0,0) 61px,rgba(0,0,0,.3) 61px);background-size:64px 32px}
+.wall-veecee{background-color:#5b2f2a;background-image:linear-gradient(90deg,rgba(0,0,0,0) 36px,rgba(0,0,0,.22) 36px);background-size:40px 100%}
+.card{width:488px;height:460px;padding:0;color:#f6ecd5;text-align:left;display:flex;flex-direction:column;transition:transform .12s}
+.card:hover{transform:translateY(-4px)}
+.title{position:absolute;inset:0;box-sizing:border-box;padding:40px 48px;display:flex;flex-direction:column;gap:20px}
+.hud{position:absolute;left:0;top:0;width:1120px;height:64px;box-sizing:border-box;padding:0 24px;display:flex;align-items:center;justify-content:space-between}
+.stat{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.stat .k{font-size:10px;line-height:10px;color:#d8cbb0}
+.stat .v{font-size:18px;line-height:18px}
+.side{position:absolute;left:1000px;top:0;width:120px;height:576px;box-sizing:border-box;padding:20px 8px;display:flex;flex-direction:column;align-items:center}
+.side span{display:block;font-size:20px;line-height:20px}
+.foot{position:absolute;left:0;top:640px;width:1120px;height:80px;box-sizing:border-box;padding:0 24px;display:flex;align-items:center;gap:12px}
+.arrow{width:64px;height:48px;background:#2b2420;display:flex;align-items:center;justify-content:center}
+.overlay{position:absolute;left:230px;top:168px;width:560px;box-sizing:border-box;padding:28px 32px;display:flex;flex-direction:column;gap:16px;align-items:center;text-align:center;z-index:10}
+.board:focus{outline:none}
+`;
+
+const sprite = (paths) => paths.map((p) => `<svg viewBox="0 0 12 16" shape-rendering="crispEdges" aria-hidden="true"><path d="${p.d}" fill="${p.fill}"/></svg>`).join('');
+const pint = (beer, head, shine, style = '') => `<svg ${style} width="18" height="24" viewBox="0 0 9 12" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="7" height="3" fill="${head}"/><rect x="1" y="3" width="7" height="8" fill="${beer}"/><rect x="2" y="11" width="5" height="1" fill="${beer}"/>${shine ? '<rect x="2" y="4" width="1" height="5" fill="#fff" opacity=".45"/>' : ''}</svg>`;
+const EMPTY = '<svg width="18" height="24" viewBox="0 0 9 12" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="0" width="7" height="11" fill="#cfe3ea" opacity=".55"/><rect x="2" y="11" width="5" height="1" fill="#cfe3ea" opacity=".55"/><rect x="1" y="0" width="7" height="1" fill="#fff" opacity=".8"/><rect x="2" y="2" width="1" height="6" fill="#fff" opacity=".7"/></svg>';
+const LAMP = (left) => `<svg class="abs" style="left:${left}px;top:10px;z-index:1" width="16" height="28" viewBox="0 0 4 7" shape-rendering="crispEdges" aria-hidden="true"><rect x="1.5" y="0" width="1" height="2" fill="#1b1410"/><rect x="0" y="2" width="4" height="1" fill="#1b1410"/><rect x="0" y="3" width="4" height="3" fill="#f2a93b"/><rect x="1" y="3" width="2" height="2" fill="#ffe08a"/><rect x="0" y="6" width="4" height="1" fill="#1b1410"/></svg>`;
+
+const DECOR = {
+  miners: (r) => `<div class="abs" style="left:14px;top:30px;width:64px;height:106px;box-sizing:border-box;background:${r.door};border:6px solid ${r.doorFrame};border-bottom:0;border-radius:34px 34px 0 0;z-index:1"></div>${LAMP(300)}${LAMP(640)}
+<svg class="abs" style="left:870px;top:52px;z-index:3" width="24" height="48" viewBox="0 0 8 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="3" y="0" width="2" height="9" fill="#7a4a24"/><rect x="3" y="0" width="2" height="1" fill="#2a1a10"/><rect x="2" y="4" width="4" height="3" fill="#f3e6c4"/><rect x="2" y="9" width="4" height="3" fill="#c9a046"/><rect x="1" y="12" width="6" height="4" fill="#1b1410"/></svg>`,
+  veecee: (r) => `<div class="abs" style="left:14px;top:30px;width:64px;height:106px;box-sizing:border-box;background:${r.door};border:4px solid ${r.doorFrame};border-bottom:0;z-index:1;display:flex;justify-content:center;padding-top:14px"><div style="width:22px;height:22px;border-radius:50%;background:#9fc4d6;border:3px solid ${r.doorFrame}"></div></div>
+<div class="abs" style="left:440px;top:20px;width:44px;height:30px;box-sizing:border-box;background:#f2e6c8;border:3px solid #2a1712;z-index:1"></div>
+<svg class="abs" style="left:870px;top:52px;z-index:3" width="24" height="48" viewBox="0 0 8 16" shape-rendering="crispEdges" aria-hidden="true"><rect x="1" y="1" width="6" height="4" fill="#d9dee2"/><rect x="2" y="2" width="4" height="2" fill="#e8b93c"/><rect x="3" y="5" width="2" height="7" fill="#aab2b8"/><rect x="5" y="6" width="1" height="2" fill="#aab2b8"/><rect x="1" y="12" width="6" height="4" fill="#5d6a72"/></svg>`
+};
+
+const SIDE = {
+  miners: `<div class="side" style="background:#2b221b;border-left:6px solid #22180f;gap:20px">
+<div style="width:96px;height:104px;box-sizing:border-box;background:#8c8174;border:4px solid #6e655a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px"><svg width="48" height="32" viewBox="0 0 24 16" fill="none" stroke="#2a2018" stroke-width="1.5" aria-hidden="true"><path d="M12 2v12M5 14h14M4 4h16M4 4l-3 6h6zM20 4l-3 6h6z"/></svg><span class="px" style="font-size:14px;line-height:14px;color:#2a2018">1630</span></div>
+<div style="width:96px;box-sizing:border-box;background:#22302a;border:5px solid #7a4a24;padding:8px 6px;display:flex;flex-direction:column;gap:2px"><span>ON THE PUMPS</span><span style="color:#f2c97a">Bitter</span><span style="color:#f2c97a">Blond</span><span style="color:#f2c97a">Stout</span></div>
+<div style="width:96px;box-sizing:border-box;background:#c9a046;border:3px solid #7a5a1e;padding:8px 6px"><span style="font-size:18px;line-height:18px;color:#2a1a10;text-align:center">Barmote Court met here</span></div></div>`,
+  veecee: `<div class="side" style="background:#2a1712;border-left:6px solid #1b3c50;gap:18px">
+<div class="px" style="width:100px;box-sizing:border-box;padding:8px 4px;background:#1b1830;border:3px solid #e8b93c;color:#e8b93c;font-size:11px;line-height:16px;text-align:center">VEECEE BAR</div>
+<svg width="92" height="92" viewBox="0 0 46 46" aria-hidden="true"><circle cx="23" cy="23" r="22" fill="#1b1410"/><circle cx="23" cy="23" r="18" fill="#c8362f"/><circle cx="23" cy="23" r="16" fill="#f2e6c8"/><circle cx="23" cy="23" r="11" fill="#2f8a3e"/><circle cx="23" cy="23" r="9" fill="#1b1410"/><circle cx="23" cy="23" r="3" fill="#2f8a3e"/><circle cx="23" cy="23" r="1.5" fill="#c8362f"/></svg>
+<div style="width:104px;height:70px;box-sizing:border-box;background:#2f8a3e;border:6px solid #2a2a2a;position:relative"><div class="abs" style="left:44px;top:0;width:3px;height:58px;background:#e8f0e8"></div><div class="abs" style="left:33px;top:16px;width:18px;height:18px;border:3px solid #e8f0e8;border-radius:50%"></div></div>
+<div style="width:100px;box-sizing:border-box;background:#f2e6c8;border:3px solid #1b1410;padding:8px 6px;display:flex;flex-direction:column;gap:2px"><span style="color:#7d1f2e">TONIGHT</span><span style="color:#1b1410">Darts</span><span style="color:#1b1410">Snooker</span><span style="color:#1b1410">Match on</span></div></div>`
+};
+
+
+export class LastOrdersGame extends HTMLElement {
+  st = { screen: 'title', game: null, lastTheme: null, hi: { miners: 0, veecee: 0 }, played: 0 };
+  pending = [];
+  raf = 0;
+  last = 0;
+
+  constructor() {
+    super();
+    const shadow = this.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `<style>${CSS}</style><main class="root vt"></main>`;
+    this.root = shadow.querySelector('.root');
+    this.root.addEventListener('click', (e) => this.onClick(e));
+    this.root.addEventListener('keydown', (e) => this.onKey(e));
+  }
+
+  connectedCallback() {
+    // @font-face in a shadow root is ignored, so the fonts go in the document, once.
+    if (!document.querySelector(`link[href="${FONTS}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: FONTS }));
+    this.renderTitle();
+    this.last = performance.now();
+    this.raf = requestAnimationFrame(this.tick);
+  }
+  disconnectedCallback() { cancelAnimationFrame(this.raf); }
+
+  $(id) { return this.root.querySelector('#' + id); }
+  emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true })); }
+
+  start(themeId) {
+    const seed = parseInt(this.getAttribute('seed') ?? '1630', 10);
+    const speed = parseFloat(this.getAttribute('speed') ?? '1');
+    const game = createGame({ themeId, seed: seed + this.st.played * 7919, speed });
+    this.pending = [];
+    this.st = { ...this.st, screen: 'game', game, lastTheme: themeId, played: this.st.played + 1 };
+    this.renderShell();
+    this.focusBoard();
+  }
+  toTitle() { this.st = { ...this.st, screen: 'title', game: null }; this.renderTitle(); }
+  focusBoard() { this.root.querySelector('.board')?.focus(); }
+
+  onClick(e) {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    const act = b.dataset.act;
+    if (act === 'pick') this.start(b.dataset.theme);
+    else if (act === 'again') this.start(this.st.lastTheme);
+    else if (act === 'title') this.toTitle();
+    else { this.pending.push(act); this.focusBoard(); }
+  }
+
+  onKey(e) {
+    if (this.st.screen !== 'game') return;
+    if (e.code === 'Escape') { e.preventDefault(); this.toTitle(); return; }
+    const a = KEYMAP[e.code];
+    if (!a) return;
+    e.preventDefault();
+    if (!e.repeat) this.pending.push(a);
+  }
+
+  tick = (now) => {
+    this.raf = requestAnimationFrame(this.tick);
+    const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+    this.last = now;
+    if (this.st.screen !== 'game') { this.pending = []; return; }
+    const g = this.st.game, actions = this.pending;
+    this.pending = [];
+    const next = step(g, { dt, actions });
+    if (next === g) return;
+    const best = this.st.hi[next.themeId];
+    const over = next.phase === 'over' && g.phase !== 'over';
+    const hi = over && next.score > best ? { ...this.st.hi, [next.themeId]: next.score } : this.st.hi;
+    this.st = { ...this.st, game: next, hi };
+    this.drawGame();
+    const detail = { pub: next.themeId, score: next.score, round: next.level };
+    if (next.score !== g.score) this.emit('score', detail);
+    if (over) this.emit('gameover', { ...detail, best: hi[next.themeId] });
+  };
+
+  renderTitle() {
+    const cards = ['miners', 'veecee'].map((id) => {
+      const c = cardView(id, this.st.hi[id], null);
+      return `<button class="card vt" data-act="pick" data-theme="${id}" style="border:4px solid ${c.accent};background:${c.hudBg}">
+  <div class="${c.wallClass}" style="position:relative;width:480px;height:150px;overflow:hidden;flex-shrink:0">
+  <div class="abs" style="left:0;top:0;width:480px;height:10px;background:${c.beam}"></div>
+  ${c.sprites.map((sp) => `<div class="spr" style="left:${sp.left}px;top:${sp.top}px;opacity:${sp.opacity}">${sprite(sp.paths)}</div>`).join('')}
+  <div class="abs" style="left:0;top:100px;width:400px;height:14px;background:${c.barTop};border-top:3px solid ${c.barEdge};box-sizing:border-box"></div>
+  <div class="abs" style="left:0;top:114px;width:400px;height:26px;background:${c.barFront}"></div>
+  <div class="abs" style="left:0;top:140px;width:480px;height:10px;background:${c.floor}"></div></div>
+  <div style="padding:20px 24px;display:flex;flex-direction:column;gap:10px">
+  <span class="px" style="font-size:20px;line-height:28px;color:${c.accent}">${c.name}</span>
+  <span style="font-size:26px;line-height:26px">${c.place}</span>
+  <span style="font-size:24px;line-height:26px;color:#d8cbb0">${c.tagline}</span>
+  <span style="font-size:24px;line-height:26px;color:#d8cbb0">Regulars: ${c.regulars}</span>
+  <span class="px" style="margin-top:6px;font-size:12px;line-height:16px;color:${c.accent}">PLAY ›  BEST ${c.best}</span></div></button>`;
+    }).join('');
+    this.root.innerHTML = `<div class="title"><div style="display:flex;flex-direction:column;gap:12px">
+  <h1 class="px" style="margin:0;font-size:40px;line-height:48px;color:#f2a93b;font-weight:400">LAST ORDERS IN EYAM</h1>
+  <p style="margin:0;font-size:28px;line-height:28px;color:#e8dcc4">A tapper-style bar game. Pick your pub, then keep the village served.</p></div>
+  <div style="display:flex;gap:48px">${cards}</div>
+  <p style="margin:0;font-size:26px;line-height:28px;color:#e8dcc4">Up/Down or W/S: change bar · Space: pour · catch every empty</p></div>`;
+  }
+
+  renderShell() {
+    const g = gameView(this.st.game, this.st.hi[this.st.game.themeId]);
+    const id = g.isMiners ? 'miners' : 'veecee';
+    this.root.innerHTML = `<div class="board" tabindex="0" aria-label="Bar game. Up and down change bar, space pours." style="position:absolute;inset:0">
+  <div class="hud" style="background:${g.hudBg};border-bottom:4px solid ${g.accent}">
+  <div style="display:flex;flex-direction:column;gap:4px"><span class="px" style="font-size:14px;line-height:16px;color:${g.accent}">${g.name}</span><span id="round" style="font-size:22px;line-height:20px;color:#e8dcc4"></span></div>
+  <div style="display:flex;gap:40px;align-items:center">
+  <div class="stat"><span class="px k">SCORE</span><span id="score" class="px v"></span></div>
+  <div class="stat"><span class="px k">BEST</span><span id="best" class="px v"></span></div>
+  <div id="lives" style="display:flex;gap:8px;align-items:center" aria-label="Lives"></div></div></div>
+  <div class="${g.wallClass}" style="position:absolute;left:0;top:64px;width:1120px;height:576px;overflow:hidden"><div id="field"></div>${SIDE[id]}</div>
+  <div class="foot" style="background:${g.hudBg};border-top:4px solid ${g.accent}">
+  <button class="arrow" data-act="up" aria-label="Up a bar" style="border:3px solid ${g.accent}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f6ecd5" stroke-width="3" aria-hidden="true"><path d="M5 15l7-7 7 7"/></svg></button>
+  <button class="arrow" data-act="down" aria-label="Down a bar" style="border:3px solid ${g.accent}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f6ecd5" stroke-width="3" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
+  <button class="px" data-act="pour" style="width:140px;height:48px;background:${g.accent};color:#1b1410;border:0;font-size:14px">POUR</button>
+  <span style="flex:1;font-size:24px;line-height:24px;color:#e8dcc4">Keys: Up / Down or W / S · Space pours · Esc leaves</span>
+  <button class="px" data-act="title" style="height:48px;padding:0 16px;background:transparent;color:#f6ecd5;border:3px solid ${g.accent};font-size:11px">CHANGE PUB</button></div></div>`;
+    this.drawGame();
+  }
+
+  drawGame() {
+    const g = gameView(this.st.game, this.st.hi[this.st.game.themeId]);
+    const decor = DECOR[g.isMiners ? 'miners' : 'veecee'];
+    this.$('round').textContent = g.roundLabel;
+    this.$('score').textContent = g.score;
+    this.$('best').textContent = g.best;
+    this.$('lives').innerHTML = g.lives.map((l) => pint(l.beer, l.head, true)).join('');
+    this.$('field').innerHTML =
+      g.rows.map((r) => `<div class="abs" style="left:0;top:${r.top}px;width:1120px;height:144px">
+  <div class="abs" style="left:0;top:0;width:1000px;height:10px;background:${r.beam};z-index:1"></div>${decor(r)}
+  <div class="abs" style="left:0;top:100px;width:904px;height:14px;box-sizing:border-box;background:${r.barTop};border-top:3px solid ${r.barEdge};z-index:3"></div>
+  <div class="abs" style="left:0;top:114px;width:904px;height:22px;background:${r.barFront};z-index:3"></div>
+  <div class="abs" style="left:0;top:136px;width:1000px;height:8px;background:${r.floor};z-index:3"></div>
+  <div class="abs" style="left:0;top:0;width:1000px;height:144px;background:${r.tint};z-index:6;pointer-events:none"></div></div>`).join('') +
+      g.patrons.map((p) => `<div class="spr" style="left:${p.left}px;top:${p.top}px;opacity:${p.opacity};transform:rotate(${p.rot}deg);z-index:2">${sprite(p.paths)}${p.drinking ? pint(p.beer, p.head, false, 'style="position:absolute;left:34px;top:22px"') : ''}</div>`).join('') +
+      g.mugs.map((m) => `<div class="mug" style="left:${m.left}px;top:${m.top}px">${m.full ? pint(m.beer, m.head, true) : EMPTY}</div>`).join('') +
+      `<div class="spr" style="left:920px;top:${g.landlordTop}px;z-index:5" aria-label="Landlord">${sprite(g.landlord)}</div>` +
+      (g.showOverlay ? `<div class="overlay" style="background:${g.hudBg};border:4px solid ${g.accent}" role="status">
+  <span class="px" style="font-size:22px;line-height:30px;color:${g.accent}">${g.overlayTitle}</span>
+  <span style="font-size:28px;line-height:28px">${g.overlaySub}</span>
+  ${g.isOver ? `<div style="display:flex;gap:16px;margin-top:8px"><button class="px" data-act="again" style="height:48px;padding:0 20px;background:${g.accent};color:#1b1410;border:0;font-size:12px">PLAY AGAIN</button><button class="px" data-act="title" style="height:48px;padding:0 20px;background:transparent;color:#f6ecd5;border:3px solid ${g.accent};font-size:12px">CHANGE PUB</button></div>` : ''}</div>` : '');
+  }
+}
+
+if (!customElements.get('last-orders-game')) customElements.define('last-orders-game', LastOrdersGame);

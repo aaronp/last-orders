@@ -1,0 +1,42 @@
+import { expect, test } from 'bun:test'
+import { $ } from 'bun'
+import { join } from 'node:path'
+import { createGame, step } from '../src/game-core.js'
+import { game } from '../src/pod.ts'
+
+const root = join(import.meta.dir, '..')
+
+// A bot that serves whoever is walking: same seed, same game; pouring scores; the game ends.
+function play(seed: number) {
+  let g = createGame({ themeId: 'miners', seed, speed: 1 })
+  for (let i = 0; i < 20000 && g.phase !== 'over'; i++) {
+    const target = g.patrons.find((p: { mode: string }) => p.mode === 'walk')
+    const actions = !target ? [] : target.row !== g.row ? ['down'] : i % 6 === 0 ? ['pour'] : []
+    g = step(g, { dt: 0.05, actions })
+  }
+  return g
+}
+
+test('the core is deterministic, scores and ends', () => {
+  const a = play(1630)
+  expect(play(1630)).toEqual(a)
+  expect(a.phase).toBe('over')
+  expect(a.score).toBeGreaterThan(0)
+})
+
+test('record publishes scored', async () => {
+  const client = await game.deploy()
+  const heard = client.scored()[Symbol.asyncIterator]()
+  const next = heard.next()
+  const s = { pub: 'veecee' as const, score: 450, round: 2 }
+  expect(await client.record(s)).toEqual(s)
+  expect((await next).value).toEqual(s)
+  await expect(client.record({ ...s, score: -1 })).rejects.toThrow(/invalid-input/)
+})
+
+test('the build: module.js leaves nano-core bare, nano.json names it', async () => {
+  await $`bun scripts/build.ts`.cwd(root).quiet()
+  expect(await Bun.file(join(root, 'dist/module.js')).text()).toMatch(/from"@pritzlaff\/nano-core"/)
+  expect((await Bun.file(join(root, 'dist/nano.json')).json()).modules).toEqual({ lastorders: './module.js' })
+  expect(await Bun.file(join(root, 'dist/index.html')).exists()).toBe(true)
+}, 30000)

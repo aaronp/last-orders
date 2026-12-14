@@ -1,0 +1,14 @@
+{
+  "name": "last-orders",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Last Orders in Eyam: a tapper-style bar game, as a web component and a nano app.",
+  "dependencies": {
+    "@pritzlaff/nano-core": "^0.5.4",
+    "typebox": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}
