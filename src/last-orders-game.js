@@ -1,10 +1,14 @@
 // <last-orders-game>: the whole game as one custom element, no dependencies. The rules are in game-core.js.
-// Attributes: seed (integer, default 1630), speed (0.6–1.6, default 1).
+// Attributes: seed (integer, default 1630), difficulty (easy | normal | hard: the title screen's starting choice),
+// speed (a multiplier on top of difficulty, default 1).
 // Events (bubbling, composed): `score` each time the score changes and `gameover` when the last life goes,
-// both with detail { pub, score, round }; `gameover` adds `best`.
+// both with detail { pub, difficulty, score, round }; `gameover` adds `best` (for that pub and difficulty).
 import { createGame, step, gameView, cardView, KEYMAP } from './game-core.js';
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap';
+// Difficulty scales the game's speed: how fast patrons walk and arrive, and how fast empties slide back.
+const DIFFICULTY = { easy: { label: 'EASY', speed: 0.75 }, normal: { label: 'NORMAL', speed: 1 }, hard: { label: 'HARD', speed: 1.35 } };
+
 const CSS = `:host{display:inline-block;width:1120px;height:720px}
 .px{font-family:'Press Start 2P',monospace}
 .vt{font-family:'VT323',monospace}
@@ -59,7 +63,7 @@ const SIDE = {
 
 
 export class LastOrdersGame extends HTMLElement {
-  st = { screen: 'title', game: null, lastTheme: null, hi: { miners: 0, veecee: 0 }, played: 0 };
+  st = { screen: 'title', game: null, lastTheme: null, difficulty: null, hi: {}, played: 0 };
   pending = [];
   raf = 0;
   last = 0;
@@ -83,11 +87,13 @@ export class LastOrdersGame extends HTMLElement {
   disconnectedCallback() { cancelAnimationFrame(this.raf); }
 
   $(id) { return this.root.querySelector('#' + id); }
+  level() { const a = this.getAttribute('difficulty'); return this.st.difficulty ?? (DIFFICULTY[a] ? a : 'normal'); }
+  best(themeId) { return this.st.hi[themeId + ':' + this.level()] ?? 0; }
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true })); }
 
   start(themeId) {
     const seed = parseInt(this.getAttribute('seed') ?? '1630', 10);
-    const speed = parseFloat(this.getAttribute('speed') ?? '1');
+    const speed = parseFloat(this.getAttribute('speed') ?? '1') * DIFFICULTY[this.level()].speed;
     const game = createGame({ themeId, seed: seed + this.st.played * 7919, speed });
     this.pending = [];
     this.st = { ...this.st, screen: 'game', game, lastTheme: themeId, played: this.st.played + 1 };
@@ -104,6 +110,7 @@ export class LastOrdersGame extends HTMLElement {
     if (act === 'pick') this.start(b.dataset.theme);
     else if (act === 'again') this.start(this.st.lastTheme);
     else if (act === 'title') this.toTitle();
+    else if (act === 'difficulty') { this.st = { ...this.st, difficulty: b.dataset.level }; this.renderTitle(); this.root.querySelector(`[data-level="${b.dataset.level}"]`).focus(); }
     else { this.pending.push(act); this.focusBoard(); }
   }
 
@@ -125,19 +132,19 @@ export class LastOrdersGame extends HTMLElement {
     this.pending = [];
     const next = step(g, { dt, actions });
     if (next === g) return;
-    const best = this.st.hi[next.themeId];
+    const best = this.best(next.themeId), key = next.themeId + ':' + this.level();
     const over = next.phase === 'over' && g.phase !== 'over';
-    const hi = over && next.score > best ? { ...this.st.hi, [next.themeId]: next.score } : this.st.hi;
+    const hi = over && next.score > best ? { ...this.st.hi, [key]: next.score } : this.st.hi;
     this.st = { ...this.st, game: next, hi };
     this.drawGame();
-    const detail = { pub: next.themeId, score: next.score, round: next.level };
+    const detail = { pub: next.themeId, difficulty: this.level(), score: next.score, round: next.level };
     if (next.score !== g.score) this.emit('score', detail);
-    if (over) this.emit('gameover', { ...detail, best: hi[next.themeId] });
+    if (over) this.emit('gameover', { ...detail, best: hi[key] ?? 0 });
   };
 
   renderTitle() {
     const cards = ['miners', 'veecee'].map((id) => {
-      const c = cardView(id, this.st.hi[id], null);
+      const c = cardView(id, this.best(id), null);
       return `<button class="card vt" data-act="pick" data-theme="${id}" style="border:4px solid ${c.accent};background:${c.hudBg}">
   <div class="${c.wallClass}" style="position:relative;width:480px;height:150px;overflow:hidden;flex-shrink:0">
   <div class="abs" style="left:0;top:0;width:480px;height:10px;background:${c.beam}"></div>
@@ -156,11 +163,17 @@ export class LastOrdersGame extends HTMLElement {
   <h1 class="px" style="margin:0;font-size:40px;line-height:48px;color:#f2a93b;font-weight:400">LAST ORDERS IN EYAM</h1>
   <p style="margin:0;font-size:28px;line-height:28px;color:#e8dcc4">A tapper-style bar game. Pick your pub, then keep the village served.</p></div>
   <div style="display:flex;gap:48px">${cards}</div>
-  <p style="margin:0;font-size:26px;line-height:28px;color:#e8dcc4">Up/Down or W/S: change bar · Space: pour · catch every empty</p></div>`;
+  <div style="display:flex;align-items:center;gap:12px">
+  <span id="difficulty-label" class="px" style="font-size:12px;line-height:16px;color:#f2a93b">DIFFICULTY</span>
+  <div role="group" aria-labelledby="difficulty-label" style="display:flex;gap:8px">${Object.entries(DIFFICULTY).map(([id, d]) => {
+    const on = id === this.level();
+    return `<button class="px" data-act="difficulty" data-level="${id}" aria-pressed="${on}" style="height:44px;padding:0 14px;font-size:11px;border:3px solid #f2a93b;background:${on ? '#f2a93b' : 'transparent'};color:${on ? '#1b1410' : '#f6ecd5'}">${d.label}</button>`;
+  }).join('')}</div>
+  <span style="flex:1;text-align:right;font-size:26px;line-height:28px;color:#e8dcc4">Up/Down or W/S · Space pours · catch every empty</span></div></div>`;
   }
 
   renderShell() {
-    const g = gameView(this.st.game, this.st.hi[this.st.game.themeId]);
+    const g = gameView(this.st.game, this.best(this.st.game.themeId));
     const id = g.isMiners ? 'miners' : 'veecee';
     this.root.innerHTML = `<div class="board" tabindex="0" aria-label="Bar game. Up and down change bar, space pours." style="position:absolute;inset:0">
   <div class="hud" style="background:${g.hudBg};border-bottom:4px solid ${g.accent}">
@@ -180,9 +193,9 @@ export class LastOrdersGame extends HTMLElement {
   }
 
   drawGame() {
-    const g = gameView(this.st.game, this.st.hi[this.st.game.themeId]);
+    const g = gameView(this.st.game, this.best(this.st.game.themeId));
     const decor = DECOR[g.isMiners ? 'miners' : 'veecee'];
-    this.$('round').textContent = g.roundLabel;
+    this.$('round').textContent = g.roundLabel + ' · ' + DIFFICULTY[this.level()].label.toLowerCase();
     this.$('score').textContent = g.score;
     this.$('best').textContent = g.best;
     this.$('lives').innerHTML = g.lives.map((l) => pint(l.beer, l.head, true)).join('');

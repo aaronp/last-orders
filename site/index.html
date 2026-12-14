@@ -49,9 +49,9 @@ document.getElementById('nano').href = 'https://aaronp.github.io/nano/?src=' + e
 
 const PUBS = { miners: 'The Miners Arms', veecee: 'The Veecee' };
 document.getElementById('game').addEventListener('gameover', (e) => {
-  const { pub, score, round, best } = e.detail;
+  const { pub, difficulty, score, round, best } = e.detail;
   const li = document.createElement('li');
-  li.textContent = `${PUBS[pub]}: ${score} points, round ${round}${score === best && score > 0 ? ' · new best' : ''}`;
+  li.textContent = `${PUBS[pub]} (${difficulty}): ${score} points, round ${round}${score === best && score > 0 ? ' · new best' : ''}`;
   document.getElementById('games').prepend(li);
   document.getElementById('none').hidden = true;
 });

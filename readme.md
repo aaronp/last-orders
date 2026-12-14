@@ -10,7 +10,7 @@ make serve   # build, then serve dist/ as GitHub Pages would
 ```
 
 - `src/game-core.js`: the rules, pure. `src/last-orders-game.js`: the element. It fires `score` and `gameover`
-  (detail `{ pub, score, round }`, plus `best` on `gameover`).
+  (detail `{ pub, difficulty, score, round }`, plus `best` on `gameover`). Its `difficulty` attribute (easy, normal, hard) sets the starting choice.
 - `src/pod.ts`: the `lastorders.Game` pod. Its `record` action publishes `scored`. `src/module.ts` is what nano
   imports: the provider and the view `<last-orders-nano>`, which records each finished game.
 - `site/index.html`: the page around the game. **Install in nano** opens `https://aaronp.github.io/nano/?src=<this site>/nano.json`.

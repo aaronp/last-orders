@@ -14,8 +14,8 @@ class HostedGame extends LastOrdersGame {
   constructor() {
     super()
     this.addEventListener('gameover', (e) => {
-      const { pub, score, round } = (e as CustomEvent).detail
-      this.client?.record({ pub, score, round }).catch((err: unknown) => console.warn('last-orders: record failed', err))
+      const { pub, difficulty, score, round } = (e as CustomEvent).detail
+      this.client?.record({ pub, difficulty, score, round }).catch((err: unknown) => console.warn('last-orders: record failed', err))
     })
   }
   get target() { return this.#target }

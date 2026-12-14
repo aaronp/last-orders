@@ -5,6 +5,7 @@ import { Type } from 'typebox'
 
 export const Scored = Schema.define(Type.Object({
   pub: Type.Union([Type.Literal('miners'), Type.Literal('veecee')]),
+  difficulty: Type.Union([Type.Literal('easy'), Type.Literal('normal'), Type.Literal('hard')]),
   score: Type.Integer({ minimum: 0 }),
   round: Type.Integer({ minimum: 1 }),
 }), 'Scored')

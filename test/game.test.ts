@@ -28,7 +28,7 @@ test('record publishes scored', async () => {
   const client = await game.deploy()
   const heard = client.scored()[Symbol.asyncIterator]()
   const next = heard.next()
-  const s = { pub: 'veecee' as const, score: 450, round: 2 }
+  const s = { pub: 'veecee' as const, difficulty: 'hard' as const, score: 450, round: 2 }
   expect(await client.record(s)).toEqual(s)
   expect((await next).value).toEqual(s)
   await expect(client.record({ ...s, score: -1 })).rejects.toThrow(/invalid-input/)
