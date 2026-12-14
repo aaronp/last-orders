@@ -1,6 +1,8 @@
 /** `make dev`: the page with hot reload, plus /nano.json and /module.js (built per request), open to nano's origin,
  *  so Install in nano works against localhost. `bun scripts/dev.ts [port]`. */
 import page from '../site/index.html'
+import miners from '../site/miners/index.html'
+import veecee from '../site/veecee/index.html'
 import { join } from 'node:path'
 import { cors } from './cors.ts'
 import { nanoJson } from '../src/pod.ts'
@@ -16,10 +18,11 @@ async function moduleJs() {
 const server = Bun.serve({
   port,
   development: true,
-  routes: { '/': page },
+  routes: { '/': page, '/miners/': miners, '/veecee/': veecee },
   async fetch(req) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors })
     const { pathname } = new URL(req.url)
+    if (pathname === '/miners' || pathname === '/veecee') return Response.redirect(pathname + '/')
     if (pathname === '/nano.json') return Response.json(nanoJson(), { headers: cors })
     if (pathname === '/module.js') return moduleJs()
     return new Response('not found', { status: 404, headers: cors })

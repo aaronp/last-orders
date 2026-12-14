@@ -1,6 +1,7 @@
 // <last-orders-game>: the whole game as one custom element, no dependencies. The rules are in game-core.js.
 // Attributes: seed (integer, default 1630), difficulty (easy | normal | hard: the title screen's starting choice),
-// speed (a multiplier on top of difficulty, default 1).
+// speed (a multiplier on top of difficulty, default 1), pub (miners | veecee: offer only that pub, e.g. for a page of its own).
+// It scales to fit its width (max 1120px, 14:9) and the viewport height; on touch screens, tap a bar to pour there.
 // Events (bubbling, composed): `score` each time the score changes and `gameover` when the last life goes,
 // both with detail { pub, difficulty, score, round }; `gameover` adds `best` (for that pub and difficulty).
 import { createGame, step, gameView, cardView, KEYMAP } from './game-core.js';
@@ -9,11 +10,11 @@ const FONTS = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT
 // Difficulty scales the game's speed: how fast patrons walk and arrive, and how fast empties slide back.
 const DIFFICULTY = { easy: { label: 'EASY', speed: 0.75 }, normal: { label: 'NORMAL', speed: 1 }, hard: { label: 'HARD', speed: 1.35 } };
 
-const CSS = `:host{display:inline-block;width:1120px;height:720px}
+const CSS = `:host{display:block;width:min(1120px,100%,calc(100dvh * 14 / 9));aspect-ratio:14/9;overflow:hidden;touch-action:manipulation}
 .px{font-family:'Press Start 2P',monospace}
 .vt{font-family:'VT323',monospace}
 .abs{position:absolute}
-.root{width:1120px;height:720px;position:relative;overflow:hidden;background:#140e0a;color:#f6ecd5}
+.root{width:1120px;height:720px;position:relative;overflow:hidden;transform-origin:0 0;background:#140e0a;color:#f6ecd5}
 button{font-family:inherit;cursor:pointer}
 button:focus-visible{outline:3px solid #ffd08a;outline-offset:3px}
 .spr{position:absolute;width:48px;height:64px;filter:drop-shadow(2px 0 0 #140e0a) drop-shadow(-2px 0 0 #140e0a) drop-shadow(0 2px 0 #140e0a) drop-shadow(0 -2px 0 #140e0a)}
@@ -75,19 +76,23 @@ export class LastOrdersGame extends HTMLElement {
     this.root = shadow.querySelector('.root');
     this.root.addEventListener('click', (e) => this.onClick(e));
     this.root.addEventListener('keydown', (e) => this.onKey(e));
+    // The layout is drawn at 1120x720 and scaled to whatever width the host gets.
+    this.resize = new ResizeObserver(() => { this.scale = this.clientWidth / 1120; this.root.style.transform = `scale(${this.scale})`; });
   }
 
   connectedCallback() {
     // @font-face in a shadow root is ignored, so the fonts go in the document, once.
     if (!document.querySelector(`link[href="${FONTS}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: FONTS }));
+    this.resize.observe(this);
     this.renderTitle();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
   }
-  disconnectedCallback() { cancelAnimationFrame(this.raf); }
+  disconnectedCallback() { cancelAnimationFrame(this.raf); this.resize.disconnect(); }
 
   $(id) { return this.root.querySelector('#' + id); }
   level() { const a = this.getAttribute('difficulty'); return this.st.difficulty ?? (DIFFICULTY[a] ? a : 'normal'); }
+  pubs() { const p = this.getAttribute('pub'); return p === 'miners' || p === 'veecee' ? [p] : ['miners', 'veecee']; }
   best(themeId) { return this.st.hi[themeId + ':' + this.level()] ?? 0; }
   emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true })); }
 
@@ -105,13 +110,23 @@ export class LastOrdersGame extends HTMLElement {
 
   onClick(e) {
     const b = e.target.closest('[data-act]');
-    if (!b) return;
+    if (!b) return this.tapBar(e);
     const act = b.dataset.act;
     if (act === 'pick') this.start(b.dataset.theme);
     else if (act === 'again') this.start(this.st.lastTheme);
     else if (act === 'title') this.toTitle();
     else if (act === 'difficulty') { this.st = { ...this.st, difficulty: b.dataset.level }; this.renderTitle(); this.root.querySelector(`[data-level="${b.dataset.level}"]`).focus(); }
     else { this.pending.push(act); this.focusBoard(); }
+  }
+
+  // A tap on a bar moves the landlord there and pours: the touch screen's controls, as the buttons get small.
+  tapBar(e) {
+    if (this.st.screen !== 'game' || !e.target.closest('.board')) return;
+    const row = Math.floor(((e.clientY - this.root.getBoundingClientRect().top) / this.scale - 64) / 144);
+    if (row < 0 || row > 3) return;
+    for (let i = (row - this.st.game.row + 4) % 4; i > 0; i--) this.pending.push('down');
+    this.pending.push('pour');
+    this.focusBoard();
   }
 
   onKey(e) {
@@ -143,7 +158,7 @@ export class LastOrdersGame extends HTMLElement {
   };
 
   renderTitle() {
-    const cards = ['miners', 'veecee'].map((id) => {
+    const cards = this.pubs().map((id) => {
       const c = cardView(id, this.best(id), null);
       return `<button class="card vt" data-act="pick" data-theme="${id}" style="border:4px solid ${c.accent};background:${c.hudBg}">
   <div class="${c.wallClass}" style="position:relative;width:480px;height:150px;overflow:hidden;flex-shrink:0">
@@ -162,7 +177,7 @@ export class LastOrdersGame extends HTMLElement {
     this.root.innerHTML = `<div class="title"><div style="display:flex;flex-direction:column;gap:12px">
   <h1 class="px" style="margin:0;font-size:40px;line-height:48px;color:#f2a93b;font-weight:400">LAST ORDERS IN EYAM</h1>
   <p style="margin:0;font-size:28px;line-height:28px;color:#e8dcc4">A tapper-style bar game. Pick your pub, then keep the village served.</p></div>
-  <div style="display:flex;gap:48px">${cards}</div>
+  <div style="display:flex;gap:48px;justify-content:center">${cards}</div>
   <div style="display:flex;align-items:center;gap:12px">
   <span id="difficulty-label" class="px" style="font-size:12px;line-height:16px;color:#f2a93b">DIFFICULTY</span>
   <div role="group" aria-labelledby="difficulty-label" style="display:flex;gap:8px">${Object.entries(DIFFICULTY).map(([id, d]) => {
@@ -188,7 +203,7 @@ export class LastOrdersGame extends HTMLElement {
   <button class="arrow" data-act="down" aria-label="Down a bar" style="border:3px solid ${g.accent}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f6ecd5" stroke-width="3" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
   <button class="px" data-act="pour" style="width:140px;height:48px;background:${g.accent};color:#1b1410;border:0;font-size:14px">POUR</button>
   <span style="flex:1;font-size:24px;line-height:24px;color:#e8dcc4">Keys: Up / Down or W / S · Space pours · Esc leaves</span>
-  <button class="px" data-act="title" style="height:48px;padding:0 16px;background:transparent;color:#f6ecd5;border:3px solid ${g.accent};font-size:11px">CHANGE PUB</button></div></div>`;
+  <button class="px" data-act="title" style="height:48px;padding:0 16px;background:transparent;color:#f6ecd5;border:3px solid ${g.accent};font-size:11px">${this.pubs().length > 1 ? 'CHANGE PUB' : 'MENU'}</button></div></div>`;
     this.drawGame();
   }
 
@@ -212,7 +227,7 @@ export class LastOrdersGame extends HTMLElement {
       (g.showOverlay ? `<div class="overlay" style="background:${g.hudBg};border:4px solid ${g.accent}" role="status">
   <span class="px" style="font-size:22px;line-height:30px;color:${g.accent}">${g.overlayTitle}</span>
   <span style="font-size:28px;line-height:28px">${g.overlaySub}</span>
-  ${g.isOver ? `<div style="display:flex;gap:16px;margin-top:8px"><button class="px" data-act="again" style="height:48px;padding:0 20px;background:${g.accent};color:#1b1410;border:0;font-size:12px">PLAY AGAIN</button><button class="px" data-act="title" style="height:48px;padding:0 20px;background:transparent;color:#f6ecd5;border:3px solid ${g.accent};font-size:12px">CHANGE PUB</button></div>` : ''}</div>` : '');
+  ${g.isOver ? `<div style="display:flex;gap:16px;margin-top:8px"><button class="px" data-act="again" style="height:48px;padding:0 20px;background:${g.accent};color:#1b1410;border:0;font-size:12px">PLAY AGAIN</button><button class="px" data-act="title" style="height:48px;padding:0 20px;background:transparent;color:#f6ecd5;border:3px solid ${g.accent};font-size:12px">${this.pubs().length > 1 ? 'CHANGE PUB' : 'MENU'}</button></div>` : ''}</div>` : '');
   }
 }
 

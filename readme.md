@@ -10,8 +10,9 @@ make serve   # build, then serve dist/ as GitHub Pages would
 ```
 
 - `src/game-core.js`: the rules, pure. `src/last-orders-game.js`: the element. It fires `score` and `gameover`
-  (detail `{ pub, difficulty, score, round }`, plus `best` on `gameover`). Its `difficulty` attribute (easy, normal, hard) sets the starting choice.
+  (detail `{ pub, difficulty, score, round }`, plus `best` on `gameover`). Its `difficulty` attribute (easy, normal, hard) sets the starting choice; `pub="miners"` or `pub="veecee"` offers only that pub.
+  It scales to its width (max 1120px, 14:9) and the screen's height; on a touch screen, tapping a bar pours there.
 - `src/pod.ts`: the `lastorders.Game` pod. Its `record` action publishes `scored`. `src/module.ts` is what nano
   imports: the provider and the view `<last-orders-nano>`, which records each finished game.
-- `site/index.html`: the page around the game. **Install in nano** opens `https://aaronp.github.io/nano/?src=<this site>/nano.json`.
+- `site/index.html`: the page around the game; `site/miners/` and `site/veecee/` (served at `/miners/`, `/veecee/`) have one pub each. **Install in nano** opens `https://aaronp.github.io/nano/?src=<this site>/nano.json`.
 - `.github/workflows/pages.yml` publishes `dist/` on push to `main` (Settings → Pages → Source: GitHub Actions).

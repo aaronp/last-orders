@@ -1,6 +1,6 @@
 /**
  * Builds dist/ (`bun scripts/build.ts`), the GitHub Pages site:
- * - index.html + its bundle: the stand-alone page with <last-orders-game>;
+ * - index.html, miners/index.html, veecee/index.html + their bundles: the stand-alone pages with <last-orders-game>;
  * - module.js: the nano module (provider + view), nano-core and typebox left bare for the host's import map;
  * - nano.json: the app's deployment, naming ./module.js, or `${PUBLIC_URL}module.js` when PUBLIC_URL is set, so a
  *   downloaded copy still finds its module.
@@ -13,7 +13,7 @@ const root = join(import.meta.dir, '..'), dist = join(root, 'dist'), PUBLIC_URL 
 const ok = (r: Awaited<ReturnType<typeof Bun.build>>) => { if (!r.success) throw new AggregateError(r.logs, 'build failed') }
 rmSync(dist, { recursive: true, force: true })
 
-ok(await Bun.build({ entrypoints: [join(root, 'site/index.html')], outdir: dist, minify: true }))
+ok(await Bun.build({ entrypoints: ['index.html', 'miners/index.html', 'veecee/index.html'].map((p) => join(root, 'site', p)), outdir: dist, minify: true }))
 ok(await Bun.build({
   entrypoints: [join(root, 'src/module.ts')], outdir: dist, naming: 'module.js', format: 'esm', target: 'browser', minify: true,
   external: ['@pritzlaff/nano-core', '@pritzlaff/nano-core/*', 'typebox', 'typebox/*'],
