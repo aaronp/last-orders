@@ -121,11 +121,28 @@ function rngNext(state) {
   return { value: ((r ^ (r >>> 14)) >>> 0) / 4294967296, state: t };
 }
 
-function levelConfig(level, speed) {
-  var k = speed * (1 + 0.14 * (level - 1));
+// What each difficulty changes: speed (walking, arriving, empties sliding back), crowd (the biggest group that comes
+// in together, reached by the last rounds), spread (how far one customer's pace strays from their type's, ±) and
+// arrive (a factor on the gap between arrivals: under 1 is busier).
+var DIFFICULTIES = {
+  easy: { speed: 1, crowd: 1, spread: 0.1, arrive: 1 },
+  normal: { speed: 1.35, crowd: 2, spread: 0.2, arrive: 1 },
+  hard: { speed: 1.6, crowd: 4, spread: 0.35, arrive: 0.85 }
+};
+function difficultyById(id) {
+  var d = DIFFICULTIES[id];
+  if (!d) throw new Error('unknown difficulty "' + id + '": easy, normal or hard');
+  return d;
+}
+
+// The biggest group in a round: 1 at round 1, growing to the difficulty's crowd by round 4.
+function crowdCap(level, d) { return Math.min(d.crowd, 1 + Math.floor((level - 1) * (d.crowd - 1) / 3)); }
+
+function levelConfig(level, speed, d) {
+  var fast = speed * d.speed, k = fast * (1 + 0.14 * (level - 1));
   return {
     walkSpeed: 0.1 * k,
-    spawnEvery: Math.max(0.9, 2.8 - 0.25 * (level - 1)) / speed,
+    spawnEvery: Math.max(0.9, 2.8 - 0.25 * (level - 1)) * d.arrive / fast,
     fullSpeed: 0.85 * (1 + 0.03 * (level - 1)),
     emptySpeed: 0.22 * k,
     pushBack: 0.3,
@@ -136,10 +153,12 @@ function levelConfig(level, speed) {
 
 function createGame(opts) {
   themeById(opts.themeId);
+  opts = Object.assign({ difficulty: 'normal' }, opts);
+  difficultyById(opts.difficulty);
   if (!Number.isInteger(opts.seed)) throw new Error('seed must be an integer, got ' + opts.seed);
   if (!(typeof opts.speed === 'number' && opts.speed >= 0.3 && opts.speed <= 3)) throw new Error('speed must be a number between 0.3 and 3, got ' + opts.speed);
   return startLevel({
-    themeId: opts.themeId, speed: opts.speed, rng: opts.seed >>> 0,
+    themeId: opts.themeId, speed: opts.speed, difficulty: opts.difficulty, rng: opts.seed >>> 0,
     score: 0, lives: 3, row: 0, nextId: 1, pourCd: 0, miss: null, clearBonus: 0,
     level: 0, time: 0, phase: 'ready', phaseT: 0, toSpawn: 0, spawnT: 0, patrons: [], mugs: []
   }, 1);
@@ -176,14 +195,20 @@ function findCatcher(patrons, mug, prevX, caught) {
 }
 
 function stepPlay(s, dt, th) {
-  var cfg = levelConfig(s.level, s.speed);
+  var d = difficultyById(s.difficulty), cfg = levelConfig(s.level, s.speed, d);
   var rng = s.rng, nextId = s.nextId, toSpawn = s.toSpawn, spawnT = s.spawnT - dt;
   var patrons = s.patrons;
   if (toSpawn > 0 && spawnT <= 0) {
-    var r1 = rngNext(rng), r2 = rngNext(r1.state);
-    rng = r2.state;
-    patrons = patrons.concat([{ id: nextId, row: Math.floor(r1.value * ROWS), x: 0, type: Math.floor(r2.value * th.patrons.length), mode: 'walk', t: 0, target: 0, drinkT: 0 }]);
-    nextId += 1; toSpawn -= 1; spawnT = cfg.spawnEvery;
+    // A group comes in together, one to a bar: each picks a type and a pace of their own.
+    var draw = function () { var r = rngNext(rng); rng = r.state; return r.value; };
+    var size = Math.min(toSpawn, 1 + Math.floor(draw() * crowdCap(s.level, d)));
+    var rows = [0, 1, 2, 3];
+    for (var i = rows.length - 1; i > 0; i--) { var j = Math.floor(draw() * (i + 1)), tmp = rows[i]; rows[i] = rows[j]; rows[j] = tmp; }
+    var group = rows.slice(0, size).map(function (row, n) {
+      return { id: nextId + n, row: row, x: 0, type: Math.floor(draw() * th.patrons.length), pace: 1 + d.spread * (2 * draw() - 1), mode: 'walk', t: 0, target: 0, drinkT: 0 };
+    });
+    patrons = patrons.concat(group);
+    nextId += size; toSpawn -= size; spawnT = cfg.spawnEvery * (1 + 0.5 * (size - 1)); // a breather after a crowd
   }
 
   var score = 0, miss = null, caught = {};
@@ -217,7 +242,7 @@ function stepPlay(s, dt, th) {
     switch (p.mode) {
       case 'walk': {
         var t = p.t + dt;
-        var x = (t % 1) < 0.55 ? p.x + cfg.walkSpeed * tp.speed * dt : p.x;
+        var x = (t % 1) < 0.55 ? p.x + cfg.walkSpeed * tp.speed * (p.pace || 1) * dt : p.x;
         if (x >= 1) { miss = miss || { reason: 'reached', row: p.row, type: p.type }; nextPatrons.push(Object.assign({}, p, { x: 1, t: t })); return; }
         nextPatrons.push(Object.assign({}, p, { x: x, t: t })); return;
       }
@@ -357,4 +382,4 @@ function cardView(id, best, pick) {
 
 var KEYMAP = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', Space: 'pour', Enter: 'pour' };
 
-export { createGame, step, gameView, cardView, THEMES, KEYMAP };
+export { createGame, step, gameView, cardView, THEMES, KEYMAP, DIFFICULTIES };

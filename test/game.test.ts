@@ -24,6 +24,30 @@ test('the core is deterministic, scores and ends', () => {
   expect(a.score).toBeGreaterThan(0)
 })
 
+test('harder means groups coming in together, each at a pace of their own', () => {
+  // Every arrival over a night's round 4, by difficulty: how many came in at once, and their paces.
+  const arrivals = (difficulty: string) => {
+    let g = { ...createGame({ themeId: 'veecee', seed: 7, speed: 1, difficulty }), level: 4, toSpawn: 200, phase: 'play' }
+    const groups: number[] = [], paces: number[] = []
+    for (let i = 0; i < 4000; i++) {
+      const seen = new Set(g.patrons.map((p: { id: number }) => p.id))
+      g = step({ ...g, patrons: [], mugs: [] }, { dt: 0.05, actions: [] }) // nobody stays: only arrivals are counted
+      const fresh = g.patrons.filter((p: { id: number }) => !seen.has(p.id))
+      if (fresh.length) {
+        groups.push(fresh.length)
+        expect(new Set(fresh.map((p: { row: number }) => p.row)).size).toBe(fresh.length) // one to a bar
+        paces.push(...fresh.map((p: { pace: number }) => p.pace))
+      }
+    }
+    return { biggest: Math.max(...groups), count: groups.length, spread: Math.max(...paces) - Math.min(...paces) }
+  }
+  const easy = arrivals('easy'), normal = arrivals('normal'), hard = arrivals('hard')
+  expect([easy.biggest, normal.biggest, hard.biggest]).toEqual([1, 2, 4])
+  expect(easy.spread).toBeLessThan(normal.spread)
+  expect(normal.spread).toBeLessThan(hard.spread)
+  expect(() => createGame({ themeId: 'miners', seed: 1, speed: 1, difficulty: 'brutal' })).toThrow(/difficulty/)
+})
+
 test('clearing the last round wins; the clock stops at the end', () => {
   const g = createGame({ themeId: 'miners', seed: 1, speed: 1 })
   expect(step({ ...g, level: 4, phase: 'clear', phaseT: 0.01 }, { dt: 0.05, actions: [] })).toMatchObject({ phase: 'ready', level: 5 })
