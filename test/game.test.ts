@@ -24,6 +24,14 @@ test('the core is deterministic, scores and ends', () => {
   expect(a.score).toBeGreaterThan(0)
 })
 
+test('clearing the last round wins; the clock stops at the end', () => {
+  const g = createGame({ themeId: 'miners', seed: 1, speed: 1 })
+  expect(step({ ...g, level: 4, phase: 'clear', phaseT: 0.01 }, { dt: 0.05, actions: [] })).toMatchObject({ phase: 'ready', level: 5 })
+  const won = step({ ...g, level: 5, phase: 'clear', phaseT: 0.01, time: 10 }, { dt: 0.05, actions: [] })
+  expect(won).toMatchObject({ phase: 'won', time: 10.05 })
+  expect(step(won, { dt: 0.05, actions: ['pour', 'down'] })).toBe(won)
+})
+
 test('record publishes scored', async () => {
   const client = await game.deploy()
   const heard = client.scored()[Symbol.asyncIterator]()
@@ -37,6 +45,6 @@ test('record publishes scored', async () => {
 test('the build: module.js leaves nano-core bare, nano.json names it', async () => {
   await $`bun scripts/build.ts`.cwd(root).quiet()
   expect(await Bun.file(join(root, 'dist/module.js')).text()).toMatch(/from"@pritzlaff\/nano-core"/)
-  expect((await Bun.file(join(root, 'dist/nano.json')).json()).modules).toEqual({ lastorders: './module.js' })
+  expect((await Bun.file(join(root, 'dist/nano.json')).json()).modules).toEqual({ 'games.last-orders': './module.js' })
   for (const page of ['index.html', 'miners/index.html', 'veecee/index.html']) expect(await Bun.file(join(root, 'dist', page)).exists()).toBe(true)
 }, 30000)

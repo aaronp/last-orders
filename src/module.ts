@@ -1,4 +1,4 @@
-// The module a nano host imports (dist/module.js): the `lastorders` provider (default export) and its view.
+// The module a nano host imports (dist/module.js): the `games.last-orders` provider (default export) and its view.
 // The view is <last-orders-game> plus a `target` setter: given the host's { app, runtime, pod }, it records each
 // finished game on its pod, which publishes `scored`.
 import type { Application, Interface } from '@pritzlaff/nano-core'
@@ -26,5 +26,5 @@ class HostedGame extends LastOrdersGame {
 }
 
 export default app.provider
-export const views = { 'lastorders/game': 'last-orders-nano' }
+export const views = { 'games.last-orders/game': 'last-orders-nano' }
 if (!customElements.get('last-orders-nano')) customElements.define('last-orders-nano', HostedGame)
