@@ -21,3 +21,13 @@ nav a{padding:0 10px;font-size:9px}
 main{padding:8px}
 }
 
+/* Landscape phone: drop the page title (the game shows it) so the nav fits one row and the game gets the height. */
+@media (max-height:500px) and (orientation:landscape){
+header{padding:6px 12px}
+header h1{display:none}
+main{padding:8px}
+last-orders-game{width:min(1120px,100%,calc((100dvh - 80px) * 14 / 9))}
+}
+@media (orientation:portrait) and (pointer:coarse){
+main::before{content:'Turn your phone sideways for a bigger bar.';color:#d8cbb0;font-size:20px;text-align:center}
+}

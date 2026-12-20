@@ -141,7 +141,7 @@ function createGame(opts) {
   return startLevel({
     themeId: opts.themeId, speed: opts.speed, rng: opts.seed >>> 0,
     score: 0, lives: 3, row: 0, nextId: 1, pourCd: 0, miss: null, clearBonus: 0,
-    level: 0, phase: 'ready', phaseT: 0, toSpawn: 0, spawnT: 0, patrons: [], mugs: []
+    level: 0, time: 0, phase: 'ready', phaseT: 0, toSpawn: 0, spawnT: 0, patrons: [], mugs: []
   }, 1);
 }
 
@@ -152,7 +152,7 @@ function startLevel(s, level) {
 function applyActions(s, actions) {
   if (actions.length === 0) return s;
   return actions.reduce(function (g, a) {
-    if (g.phase === 'over') return g;
+    if (g.phase === 'over' || g.phase === 'won') return g;
     switch (a) {
       case 'up': return Object.assign({}, g, { row: (g.row + ROWS - 1) % ROWS });
       case 'down': return Object.assign({}, g, { row: (g.row + 1) % ROWS });
@@ -254,22 +254,26 @@ function step(s0, input) {
   if (!(dt >= 0 && dt <= 0.1)) throw new Error('bug: dt out of range: ' + dt);
   var th = themeById(s0.themeId);
   var s = applyActions(s0, input.actions);
+  // The clock runs until the game ends (rounds, oops and all): the time on the final card.
+  if (s.phase !== 'over' && s.phase !== 'won') s = Object.assign({}, s, { time: s.time + dt });
   switch (s.phase) {
     case 'ready': return s.phaseT - dt <= 0 ? Object.assign({}, s, { phase: 'play', phaseT: 0 }) : Object.assign({}, s, { phaseT: s.phaseT - dt });
     case 'oops':
       if (s.phaseT - dt > 0) return Object.assign({}, s, { phaseT: s.phaseT - dt });
       if (s.lives <= 0) return Object.assign({}, s, { phase: 'over', phaseT: 0 });
       return Object.assign({}, s, { toSpawn: s.toSpawn + s.patrons.length, patrons: [], mugs: [], phase: 'ready', phaseT: 1.4, spawnT: 0.8, miss: null });
-    case 'clear': return s.phaseT - dt > 0 ? Object.assign({}, s, { phaseT: s.phaseT - dt }) : startLevel(s, s.level + 1);
-    case 'over': return s;
+    case 'clear':
+      if (s.phaseT - dt > 0) return Object.assign({}, s, { phaseT: s.phaseT - dt });
+      // The theme's rounds are the whole night: clearing the last one wins.
+      return s.level >= th.rounds.length ? Object.assign({}, s, { phase: 'won', phaseT: 0 }) : startLevel(s, s.level + 1);
+    case 'over': case 'won': return s;
     case 'play': return stepPlay(s, dt, th);
     default: throw new Error('bug: unknown phase "' + s.phase + '"');
   }
 }
 
-function roundName(th, level) {
-  return level <= th.rounds.length ? th.rounds[level - 1] : 'Lock-in, round ' + level;
-}
+function roundName(th, level) { return th.rounds[level - 1]; }
+function clock(t) { var n = Math.floor(t); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); }
 function missText(th, miss) {
   switch (miss.reason) {
     case 'smash': return th.smash;
@@ -281,10 +285,11 @@ function missText(th, miss) {
 function overlayFor(g, th, best) {
   switch (g.phase) {
     case 'play': return { show: false, title: '', sub: '' };
-    case 'ready': return { show: true, title: 'ROUND ' + g.level, sub: roundName(th, g.level) + ' — get ready!' };
+    case 'ready': return { show: true, title: 'ROUND ' + g.level + ' OF ' + th.rounds.length, sub: roundName(th, g.level) + ' — get ready!' };
     case 'oops': return { show: true, title: 'OOPS!', sub: missText(th, g.miss) };
     case 'clear': return { show: true, title: 'BAR CLEARED!', sub: 'Everyone served. +' + g.clearBonus + ' bonus' };
-    case 'over': return { show: true, title: 'LAST ORDERS!', sub: 'Final score ' + g.score + (g.score >= best && g.score > 0 ? ' — a new best!' : ' · best ' + best) };
+    case 'over': return { show: true, title: 'LAST ORDERS!', sub: 'Out of lives in ' + roundName(th, g.level) + '.' };
+    case 'won': return { show: true, title: 'TIME, PLEASE!', sub: 'You served Eyam all night. Every round cleared!' };
     default: throw new Error('bug: unknown phase "' + g.phase + '"');
   }
 }
@@ -321,11 +326,14 @@ function gameView(g, best) {
   return {
     name: th.name, hudBg: th.hudBg, accent: th.accent, wallClass: th.wallClass,
     isMiners: th.id === 'miners', isVeecee: th.id === 'veecee',
-    roundLabel: 'Round ' + g.level + ' · ' + roundName(th, g.level),
+    roundLabel: 'Round ' + g.level + '/' + th.rounds.length + ' · ' + roundName(th, g.level),
+    steps: th.rounds.map(function (name, i) { return { name: name, state: i + 1 < g.level || g.phase === 'won' ? 'done' : i + 1 === g.level ? 'now' : 'todo' }; }),
+    time: clock(g.time), cleared: g.phase === 'won' ? th.rounds.length : g.level - 1, rounds: th.rounds.length,
+    newBest: g.score >= best && g.score > 0,
     score: String(g.score).padStart(6, '0'), best: String(Math.max(best, g.score)).padStart(6, '0'), lives: lives,
     rows: rows, patrons: patrons, mugs: mugs,
     landlord: SPRITES[th.landlord], landlordTop: g.row * L.ROW_H + 72,
-    showOverlay: ov.show, overlayTitle: ov.title, overlaySub: ov.sub, isOver: g.phase === 'over'
+    showOverlay: ov.show, overlayTitle: ov.title, overlaySub: ov.sub, isOver: g.phase === 'over' || g.phase === 'won'
   };
 }
 

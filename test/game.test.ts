@@ -24,6 +24,14 @@ test('the core is deterministic, scores and ends', () => {
   expect(a.score).toBeGreaterThan(0)
 })
 
+test('clearing the last round wins; the clock stops at the end', () => {
+  const g = createGame({ themeId: 'miners', seed: 1, speed: 1 })
+  expect(step({ ...g, level: 4, phase: 'clear', phaseT: 0.01 }, { dt: 0.05, actions: [] })).toMatchObject({ phase: 'ready', level: 5 })
+  const won = step({ ...g, level: 5, phase: 'clear', phaseT: 0.01, time: 10 }, { dt: 0.05, actions: [] })
+  expect(won).toMatchObject({ phase: 'won', time: 10.05 })
+  expect(step(won, { dt: 0.05, actions: ['pour', 'down'] })).toBe(won)
+})
+
 test('record publishes scored', async () => {
   const client = await game.deploy()
   const heard = client.scored()[Symbol.asyncIterator]()
