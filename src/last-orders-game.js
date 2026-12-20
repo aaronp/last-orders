@@ -10,8 +10,8 @@
 import { createGame, step, gameView, cardView, KEYMAP } from './game-core.js';
 
 const FONTS = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap';
-// Difficulty scales the game's speed: how fast patrons walk and arrive, and how fast empties slide back.
-const DIFFICULTY = { easy: { label: 'EASY', speed: 0.75 }, normal: { label: 'NORMAL', speed: 1 }, hard: { label: 'HARD', speed: 1.35 } };
+// What each difficulty does is in game-core.js (DIFFICULTIES): speed, how big the groups coming in are, how varied the pace.
+const DIFFICULTY = { easy: { label: 'EASY' }, normal: { label: 'NORMAL' }, hard: { label: 'HARD' } };
 
 const CSS = `:host{display:block;width:min(1120px,100%,calc(100dvh * 14 / 9));aspect-ratio:14/9;overflow:hidden;touch-action:manipulation}
 :host([max]){position:fixed;inset:0;z-index:1000;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:0;aspect-ratio:auto;background:#140e0a}
@@ -145,8 +145,8 @@ export class LastOrdersGame extends HTMLElement {
 
   start(themeId) {
     const seed = parseInt(this.getAttribute('seed') ?? '1630', 10);
-    const speed = parseFloat(this.getAttribute('speed') ?? '1') * DIFFICULTY[this.level()].speed;
-    const game = createGame({ themeId, seed: seed + this.st.played * 7919, speed });
+    const speed = parseFloat(this.getAttribute('speed') ?? '1');
+    const game = createGame({ themeId, seed: seed + this.st.played * 7919, speed, difficulty: this.level() });
     this.pending = [];
     this.st = { ...this.st, screen: 'game', game, lastTheme: themeId, played: this.st.played + 1 };
     this.renderShell();
