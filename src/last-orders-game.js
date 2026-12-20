@@ -14,7 +14,7 @@ const FONTS = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT
 const DIFFICULTY = { easy: { label: 'EASY', speed: 0.75 }, normal: { label: 'NORMAL', speed: 1 }, hard: { label: 'HARD', speed: 1.35 } };
 
 const CSS = `:host{display:block;width:min(1120px,100%,calc(100dvh * 14 / 9));aspect-ratio:14/9;overflow:hidden;touch-action:manipulation}
-:host([max]){position:fixed;inset:0;z-index:1000;width:100vw;height:100dvh;aspect-ratio:auto;background:#140e0a}
+:host([max]){position:fixed;inset:0;z-index:1000;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:0;aspect-ratio:auto;background:#140e0a}
 .maxbtn{width:48px;height:48px;padding:0;background:transparent;display:flex;align-items:center;justify-content:center}
 .px{font-family:'Press Start 2P',monospace}
 .vt{font-family:'VT323',monospace}
@@ -99,6 +99,7 @@ export class LastOrdersGame extends HTMLElement {
     // @font-face in a shadow root is ignored, so the fonts go in the document, once.
     if (!document.querySelector(`link[href="${FONTS}"]`)) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: FONTS }));
     this.resize.observe(this);
+    this.topLayer();
     this.renderTitle();
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
@@ -106,7 +107,16 @@ export class LastOrdersGame extends HTMLElement {
   static observedAttributes = ['max'];
   attributeChangedCallback() {
     this.root.querySelectorAll('[data-act="max"]').forEach((b) => b.setAttribute('aria-pressed', this.hasAttribute('max')));
+    this.topLayer();
     this.fit();
+  }
+  // Max view goes in the top layer (a manual popover): position:fixed alone is clipped by a host page's
+  // overflow:hidden ancestors on iOS, and can sit under its stacking contexts.
+  topLayer() {
+    if (!this.showPopover) return;
+    const on = this.hasAttribute('max') && this.isConnected;
+    if (on && !this.hasAttribute('popover')) { this.popover = 'manual'; this.showPopover(); }
+    else if (!on && this.hasAttribute('popover')) this.removeAttribute('popover'); // removing it hides it
   }
 
   // The layout is drawn at 1120x720 and scaled to the host's width. In max view it's scaled to fit the viewport and
@@ -125,7 +135,7 @@ export class LastOrdersGame extends HTMLElement {
     return `<button class="maxbtn" data-act="max" aria-label="Full view" aria-pressed="${on}" style="border:3px solid ${accent}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f6ecd5" stroke-width="3" aria-hidden="true"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>`;
   }
 
-  disconnectedCallback() { cancelAnimationFrame(this.raf); this.resize.disconnect(); }
+  disconnectedCallback() { cancelAnimationFrame(this.raf); this.resize.disconnect(); this.removeAttribute('popover'); }
 
   $(id) { return this.root.querySelector('#' + id); }
   level() { const a = this.getAttribute('difficulty'); return this.st.difficulty ?? (DIFFICULTY[a] ? a : 'normal'); }
