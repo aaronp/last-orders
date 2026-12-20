@@ -1,6 +1,7 @@
 // <last-orders-game>: the whole game as one custom element, no dependencies. The rules are in game-core.js.
 // Attributes: seed (integer, default 1630), difficulty (easy | normal | hard: the title screen's starting choice),
-// speed (a multiplier on top of difficulty, default 1), pub (miners | veecee: offer only that pub, e.g. for a page of its own).
+// speed (a multiplier on top of difficulty, default 1), pub (miners | veecee: offer only that pub, e.g. for a page of its own),
+// max (boolean: fill the viewport, turned sideways on a portrait screen; the game's own toggle button sets it too).
 // It scales to fit its width (max 1120px, 14:9) and the viewport height. On touch screens, swipe up or down to move
 // the landlord one bar and tap to pour. A night is the pub's rounds (5): clear the last to win.
 // Events (bubbling, composed): `score` each time the score changes and `gameover` when the night ends (won or out of
@@ -13,6 +14,8 @@ const FONTS = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT
 const DIFFICULTY = { easy: { label: 'EASY', speed: 0.75 }, normal: { label: 'NORMAL', speed: 1 }, hard: { label: 'HARD', speed: 1.35 } };
 
 const CSS = `:host{display:block;width:min(1120px,100%,calc(100dvh * 14 / 9));aspect-ratio:14/9;overflow:hidden;touch-action:manipulation}
+:host([max]){position:fixed;inset:0;z-index:1000;width:100vw;height:100dvh;aspect-ratio:auto;background:#140e0a}
+.maxbtn{width:48px;height:48px;padding:0;background:transparent;display:flex;align-items:center;justify-content:center}
 .px{font-family:'Press Start 2P',monospace}
 .vt{font-family:'VT323',monospace}
 .abs{position:absolute}
@@ -89,8 +92,7 @@ export class LastOrdersGame extends HTMLElement {
     this.root.addEventListener('keydown', (e) => this.onKey(e));
     this.root.addEventListener('pointerdown', (e) => { this.touch = e.pointerType === 'mouse' ? null : { x: e.clientX, y: e.clientY }; });
     this.root.addEventListener('pointerup', (e) => this.onSwipe(e));
-    // The layout is drawn at 1120x720 and scaled to whatever width the host gets.
-    this.resize = new ResizeObserver(() => { this.scale = this.clientWidth / 1120; this.root.style.transform = `scale(${this.scale})`; });
+    this.resize = new ResizeObserver(() => this.fit());
   }
 
   connectedCallback() {
@@ -101,6 +103,28 @@ export class LastOrdersGame extends HTMLElement {
     this.last = performance.now();
     this.raf = requestAnimationFrame(this.tick);
   }
+  static observedAttributes = ['max'];
+  attributeChangedCallback() {
+    this.root.querySelectorAll('[data-act="max"]').forEach((b) => b.setAttribute('aria-pressed', this.hasAttribute('max')));
+    this.fit();
+  }
+
+  // The layout is drawn at 1120x720 and scaled to the host's width. In max view it's scaled to fit the viewport and
+  // centred, and on a portrait screen turned a quarter clockwise (lie the phone on its side to play).
+  fit() {
+    const W = this.clientWidth, H = this.clientHeight;
+    this.rotated = this.hasAttribute('max') && H > W;
+    if (!this.hasAttribute('max')) { this.root.style.transform = `scale(${W / 1120})`; return; }
+    const s = this.rotated ? Math.min(W / 720, H / 1120) : Math.min(W / 1120, H / 720);
+    this.root.style.transform = this.rotated
+      ? `translate(${(W - 720 * s) / 2 + 720 * s}px,${(H - 1120 * s) / 2}px) rotate(90deg) scale(${s})`
+      : `translate(${(W - 1120 * s) / 2}px,${(H - 720 * s) / 2}px) scale(${s})`;
+  }
+  maxButton(accent) {
+    const on = this.hasAttribute('max');
+    return `<button class="maxbtn" data-act="max" aria-label="Full view" aria-pressed="${on}" style="border:3px solid ${accent}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f6ecd5" stroke-width="3" aria-hidden="true"><path d="M3 9V3h6M21 9V3h-6M3 15v6h6M21 15v6h-6"/></svg></button>`;
+  }
+
   disconnectedCallback() { cancelAnimationFrame(this.raf); this.resize.disconnect(); }
 
   $(id) { return this.root.querySelector('#' + id); }
@@ -128,6 +152,7 @@ export class LastOrdersGame extends HTMLElement {
     if (act === 'pick') this.start(b.dataset.theme);
     else if (act === 'again') this.start(this.st.lastTheme);
     else if (act === 'title') this.toTitle();
+    else if (act === 'max') { this.toggleAttribute('max'); this.focusBoard(); }
     else if (act === 'difficulty') { this.st = { ...this.st, difficulty: b.dataset.level }; this.renderTitle(); this.root.querySelector(`[data-level="${b.dataset.level}"]`).focus(); }
     else { this.pending.push(act); this.focusBoard(); }
   }
@@ -136,7 +161,9 @@ export class LastOrdersGame extends HTMLElement {
   onSwipe(e) {
     const t = this.touch;
     if (!t || this.st.screen !== 'game' || !e.target.closest('.board') || e.target.closest('[data-act]')) return;
-    const dx = e.clientX - t.x, dy = e.clientY - t.y;
+    // Turned sideways, the game's up is the screen's right.
+    const sx = e.clientX - t.x, sy = e.clientY - t.y;
+    const dx = this.rotated ? sy : sx, dy = this.rotated ? -sx : sy;
     if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) {
       this.pending.push(dy < 0 ? 'up' : 'down');
     } else this.pending.push('pour');
@@ -199,7 +226,7 @@ export class LastOrdersGame extends HTMLElement {
     const on = id === this.level();
     return `<button class="px" data-act="difficulty" data-level="${id}" aria-pressed="${on}" style="height:44px;padding:0 14px;font-size:11px;border:3px solid #f2a93b;background:${on ? '#f2a93b' : 'transparent'};color:${on ? '#1b1410' : '#f6ecd5'}">${d.label}</button>`;
   }).join('')}</div>
-  <span style="flex:1;text-align:right;font-size:26px;line-height:28px;color:#e8dcc4"><span class="keys">Up/Down or W/S · Space pours</span><span class="touch">Swipe to change bar · tap to pour</span> · catch every empty</span></div></div>`;
+  <span style="flex:1;text-align:right;font-size:26px;line-height:28px;color:#e8dcc4"><span class="keys">Up/Down or W/S · Space pours</span><span class="touch">Swipe to change bar · tap to pour</span> · catch every empty</span>${this.maxButton('#f2a93b')}</div></div>`;
   }
 
   renderShell() {
@@ -219,6 +246,7 @@ export class LastOrdersGame extends HTMLElement {
   <button class="arrow" data-act="down" aria-label="Down a bar" style="border:3px solid ${g.accent}"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#f6ecd5" stroke-width="3" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
   <button class="px" data-act="pour" style="width:140px;height:48px;background:${g.accent};color:#1b1410;border:0;font-size:14px">POUR</button>
   <span style="flex:1;font-size:24px;line-height:24px;color:#e8dcc4"><span class="keys">Keys: Up / Down or W / S · Space pours · Esc leaves</span><span class="touch">Swipe up / down to change bar · tap to pour</span></span>
+  ${this.maxButton(g.accent)}
   <button class="px" data-act="title" style="height:48px;padding:0 16px;background:transparent;color:#f6ecd5;border:3px solid ${g.accent};font-size:11px">${this.pubs().length > 1 ? 'CHANGE PUB' : 'MENU'}</button></div></div>`;
     this.drawGame();
   }
